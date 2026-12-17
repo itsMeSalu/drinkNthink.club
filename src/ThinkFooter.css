@@ -31,3 +31,9 @@
  .think-footer-note{text-align:left}
 }
 @media(prefers-reduced-motion:reduce){.think-footer-actions :is(a,button){transition:none}}
+@media(max-width:680px){
+ .think-footer-stage{min-height:clamp(330px,58svh,450px);padding:2.4rem 0}
+ .think-footer-copy{width:100%;min-width:0}
+ .think-footer h2{font-size:clamp(2.45rem,11.6vw,4.85rem);line-height:1.12;white-space:nowrap}
+ .think-footer-base nav a{display:inline-flex;align-items:center;min-height:32px}
+}

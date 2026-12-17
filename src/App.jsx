@@ -83,6 +83,8 @@ export default function App() {
    lenis.on('scroll',ScrollTrigger.update)
    gsap.ticker.add(frame)
    const hero=root.current.querySelector('.drink-film-hero')
+   const stableStage=root.current.querySelector('.talk-iris-stage')
+   const sceneHeight=()=>innerWidth<=800 ? stableStage.offsetHeight : innerHeight
    const stack=root.current.querySelector('.clip-stack')
    const stackStage=stack.querySelector('.clip-stack-stage')
    const stackCards=[...stack.querySelectorAll('.stack-card')]
@@ -102,13 +104,14 @@ export default function App() {
      scene.to(card,{xPercent:side*(7+depth*3.2),yPercent:-4-depth*2.4,z:-depth*22,rotation:angles[i]+side*depth*1.3,scale:1-depth*.038,duration:.105,ease:'power2.out'},entries[j]+.012)
     }
    })
-   let stackFront=-1
+   let stackFront=-1,lastStackTime=-1
    const syncStack=()=>{
     const {top,bottom}=stack.getBoundingClientRect()
     const h=stackStage.offsetHeight
     if(!h)return
     const p=gsap.utils.clamp(0,1,(h*.26-top)/Math.max(h,stack.offsetHeight-h+h*.26))
-    scene.time(Math.min(scene.duration(),p),false)
+    const time=Math.min(scene.duration(),p)
+    if(time!==lastStackTime){scene.time(time,false);lastStackTime=time}
     const next=top>=h||bottom<=h*.15||navigator.connection?.saveData?-1:entries.findLastIndex(at=>p>=at+.038)
     if(next===stackFront)return
     stackFront=next
@@ -143,7 +146,7 @@ export default function App() {
     return {row,tl}
    })
    const syncNight=()=>{
-    const h=window.innerHeight
+    const h=sceneHeight()
     rows.forEach(({row,tl})=>{
      const top=row.getBoundingClientRect().top
      const finish=h*(innerWidth<=690?.39:.34)
@@ -215,11 +218,13 @@ export default function App() {
     .from(footer.querySelector('.think-footer-period'),{opacity:.22,scale:.5,duration:.25,ease:'back.out(1.5)'},.5)
     .from(footer.querySelector('.think-footer-sub'),{y:17,opacity:.24,duration:.39,ease:'power2.out'},.39)
     .from(footer.querySelectorAll('.think-footer-actions > *'),{y:14,opacity:.35,duration:.28,stagger:.055,ease:'power2.out'},.52)
+   let lastFooterProgress=-1
    const syncFooter=()=>{
     const top=footer.getBoundingClientRect().top
-    const h=window.innerHeight
+    const h=sceneHeight()
     const end=Math.max(0,h-footer.offsetHeight)
-    footerScene.progress(gsap.utils.clamp(0,1,(h*.92-top)/Math.max(1,h*.92-end)),false)
+    const progress=gsap.utils.clamp(0,1,(h*.92-top)/Math.max(1,h*.92-end))
+    if(progress!==lastFooterProgress){footerScene.progress(progress,false);lastFooterProgress=progress}
    }
    lenis.on('scroll',syncFooter)
    ScrollTrigger.addEventListener('refresh',syncFooter)
@@ -233,6 +238,20 @@ export default function App() {
    .to('.flavors-title',{x:()=>-innerWidth*.42,opacity:0,ease:'power1.inOut',duration:.27},0)
    .to(track,{x:()=>-travel(),force3D:true,ease:'none',duration:1},0)
 
+  })
+  mm.add('(max-width: 800px) and (prefers-reduced-motion: no-preference)',()=>{
+   const section=root.current.querySelector('.talk-format')
+   const track=section.querySelector('.flavor-track')
+   const title=section.querySelector('.flavors-title')
+   const travel=()=>Math.max(1,track.scrollWidth-section.clientWidth)
+   // Keep the desktop's pinned, scroll-driven reveal without taking over touch scrolling.
+   gsap.timeline({scrollTrigger:{
+    trigger:section,start:'top top',end:()=>'+='+Math.max(section.offsetHeight*1.9,travel()*1.08),
+    pin:true,scrub:.48,anticipatePin:1,invalidateOnRefresh:true,
+   }})
+    .to(title,{x:()=>-section.clientWidth*.48,opacity:0,ease:'power1.inOut',duration:.24},0)
+    .to(track,{x:()=>-travel(),force3D:true,ease:'none',duration:1},0)
+    .to(track,{y:()=>Math.min(0,(section.clientHeight-track.offsetHeight)/2-track.offsetTop),ease:'power1.inOut',duration:.32},0)
   })
   const refresh=()=>ScrollTrigger.refresh()
   document.fonts.ready.then(()=>{if(root.current)refresh()})

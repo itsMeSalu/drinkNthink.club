@@ -138,3 +138,21 @@
  .stack-card{grid-area:auto;width:min(100%,295px)}
 }
 @media(prefers-reduced-motion:reduce) and (max-width:660px){.stack-deck{grid-template-columns:1fr}.stack-card{width:min(68vw,270px)}}
+
+/* Phone-sized staging for the same pinned format sequence as desktop. */
+@media(max-width:800px){
+ .flavors.talk-format{padding-top:clamp(1rem,4svh,2.6rem)}
+ .talk-format .flavor-track{padding-block-start:1.2rem}
+}
+@media(max-width:800px) and (prefers-reduced-motion:no-preference){
+ .flavors.talk-format{--format-card-width:min(82vw,27rem);--format-card-height:clamp(9.5rem,52svh,28rem);display:block;height:100svh;min-height:0;padding-bottom:0;overflow:clip}
+ .talk-format .flavors-title{position:relative;inset:auto;width:max-content;margin:0 7vw clamp(1.18rem,3svh,1.75rem);font-size:clamp(2rem,min(10vw,7.5svh),4.8rem);line-height:1.01}
+ .talk-format .flavors-title small{margin-bottom:.55rem}
+ .talk-format .flavor-track{position:relative;width:max-content;min-height:0;padding:0 calc((100vw - var(--format-card-width))/2);gap:8vw;overflow:visible;scroll-snap-type:none;overscroll-behavior:auto;touch-action:pan-y}
+ .talk-format .talk-card{width:var(--format-card-width);height:var(--format-card-height);min-height:0;scroll-snap-align:none}
+}
+@media(max-width:390px){
+ .chapter-intro>p:last-of-type,.chapter-copy p{font-size:1rem;line-height:1.5}
+ .conversation-night .chapter-intro h2{font-size:clamp(2rem,9vw,2.55rem)}
+ .house-rules-intro h2{font-size:clamp(2.2rem,10vw,2.9rem)}
+}
