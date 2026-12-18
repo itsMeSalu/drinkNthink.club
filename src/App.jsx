@@ -104,15 +104,11 @@ export default function App() {
      scene.to(card,{xPercent:side*(7+depth*3.2),yPercent:-4-depth*2.4,z:-depth*22,rotation:angles[i]+side*depth*1.3,scale:1-depth*.038,duration:.105,ease:'power2.out'},entries[j]+.012)
     }
    })
-   let stackFront=-1,lastStackTime=-1
-   const syncStack=()=>{
-    const {top,bottom}=stack.getBoundingClientRect()
-    const h=stackStage.offsetHeight
-    if(!h)return
-    const p=gsap.utils.clamp(0,1,(h*.26-top)/Math.max(h,stack.offsetHeight-h+h*.26))
+   let stackFront=-1,lastStackTime=-1,stackCanPlay=false
+   const renderStack=(p)=>{
     const time=Math.min(scene.duration(),p)
     if(time!==lastStackTime){scene.time(time,false);lastStackTime=time}
-    const next=top>=h||bottom<=h*.15||navigator.connection?.saveData?-1:entries.findLastIndex(at=>p>=at+.038)
+    const next=stackCanPlay?entries.findLastIndex(at=>p>=at+.038):-1
     if(next===stackFront)return
     stackFront=next
     stackVideos.forEach((video,i)=>{
@@ -120,6 +116,27 @@ export default function App() {
      if(!video.getAttribute('src'))video.src=video.dataset.src
      video.play().catch(()=>{})
     })
+   }
+   const stackCursor={value:0}
+   const easeStack=gsap.quickTo(stackCursor,'value',{
+    duration:.38,ease:'power2.out',onUpdate:()=>renderStack(stackCursor.value),
+   })
+   let stackTarget=-1
+   const syncStack=()=>{
+    const {top,bottom}=stack.getBoundingClientRect()
+    const h=stackStage.offsetHeight
+    if(!h)return
+    const p=gsap.utils.clamp(0,1,(h*.26-top)/Math.max(h,stack.offsetHeight-h+h*.26))
+    stackCanPlay=top<h&&bottom>h*.15&&!navigator.connection?.saveData
+    if(innerWidth<=800&&top<h&&bottom>0){
+     if(p!==stackTarget){stackTarget=p;easeStack(p)}
+     else renderStack(stackCursor.value)
+    }else{
+     easeStack.tween.pause()
+     stackCursor.value=p
+     stackTarget=-1
+     renderStack(p)
+    }
    }
    lenis.on('scroll',syncStack)
    ScrollTrigger.addEventListener('refresh',syncStack)
@@ -243,15 +260,16 @@ export default function App() {
    const section=root.current.querySelector('.talk-format')
    const track=section.querySelector('.flavor-track')
    const title=section.querySelector('.flavors-title')
+   const stage=section.querySelector('.format-stage')
    const travel=()=>Math.max(1,track.scrollWidth-section.clientWidth)
-   // Keep the desktop's pinned, scroll-driven reveal without taking over touch scrolling.
+   // A native sticky stage stays in sync with touch scroll and never switches to fixed positioning.
    gsap.timeline({scrollTrigger:{
-    trigger:section,start:'top top',end:()=>'+='+Math.max(section.offsetHeight*1.9,travel()*1.08),
-    pin:true,scrub:.48,anticipatePin:1,invalidateOnRefresh:true,
+    trigger:section,start:'top top',end:'bottom bottom',
+    scrub:.65,invalidateOnRefresh:true,
    }})
     .to(title,{x:()=>-section.clientWidth*.48,opacity:0,ease:'power1.inOut',duration:.24},0)
     .to(track,{x:()=>-travel(),force3D:true,ease:'none',duration:1},0)
-    .to(track,{y:()=>Math.min(0,(section.clientHeight-track.offsetHeight)/2-track.offsetTop),ease:'power1.inOut',duration:.32},0)
+    .to(track,{y:()=>Math.min(0,(stage.clientHeight-track.offsetHeight)/2-track.offsetTop),ease:'power1.inOut',duration:.32},0)
   })
   const refresh=()=>ScrollTrigger.refresh()
   document.fonts.ready.then(()=>{if(root.current)refresh()})
@@ -262,6 +280,7 @@ export default function App() {
  <DrinkVideoHero/>
  <section className="manifest"><h2><Words>Clock out of work.</Words><br/><span className="stamp">Get curious.</span><br/><Words>Stay for the conversation.</Words></h2><p>One expert takes on an unexpected question. Then the floor is yours. Join us over drinks at a neighbourhood bar in Bengaluru.</p></section>
  <section className="flavors talk-format" id="flavors" aria-labelledby="talk-format-title">
+  <div className="format-stage">
   <h2 className="flavors-title" id="talk-format-title"><small>THE FORMAT</small>One night.<br/><span className="stamp">Big ideas.</span><br/>Open floor.</h2>
   <div className="flavor-track" tabIndex="0" aria-label="What to expect at a Drink n Think pub talk">
    {[
@@ -275,6 +294,7 @@ export default function App() {
     <span className="talk-card-number" aria-hidden="true">0{i+1} / 05</span>
     <div className="talk-card-copy"><h3>{title}</h3><p>{body}</p></div>
    </article>)}
+  </div>
   </div>
  </section>
  <ConversationNight/>
