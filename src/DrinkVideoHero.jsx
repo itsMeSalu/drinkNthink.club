@@ -33,8 +33,7 @@ export default function DrinkVideoHero(){
    <ul className="drink-film-facts" aria-label="Event format">{facts.map((x,i)=><li key={x}>{i>0&&<span aria-hidden="true">•</span>}{x}</li>)}</ul>
    <a className="drink-film-cta" href="#flavors">JOIN THE CONVERSATION <span aria-hidden="true">→</span></a>
    <div className="drink-film-social" aria-label="Tickets and social links">
-    <a className="drink-film-social-link" href="https://pintofviewclub.substack.com/" target="_blank" rel="noopener noreferrer"><img src={base+'substack.png'} alt="" width="20" height="20"/><span>Subscribe to Newsletter for Tickets</span></a>
-    <a className="drink-film-social-link" href="https://www.instagram.com/pintofview.club" target="_blank" rel="noopener noreferrer"><img src={base+'instagram.png'} alt="" width="20" height="20"/><span>Follow on Instagram</span></a>
+    <a className="drink-film-social-link" href="https://www.instagram.com/drinknthink.club" target="_blank" rel="noopener noreferrer"><img src={base+'instagram.png'} alt="" width="20" height="20"/><span>Follow on Instagram</span></a>
    </div>
   </div>
   <button type="button" className="drink-film-toggle" onClick={toggle}>{playing?'Pause video':'Play video'}</button>

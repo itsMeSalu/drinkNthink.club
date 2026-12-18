@@ -30,9 +30,11 @@ function ConversationNight() {
  useEffect(()=>{
   const video=backdrop.current
   const preference=window.matchMedia('(prefers-reduced-motion: reduce)')
+  const phone=window.matchMedia('(max-width: 800px)')
   let visible=false
   const sync=()=>{
-   const ok=play??(!preference.matches&&!navigator.connection?.saveData)
+   // A moving backdrop competes with the card transforms on phones. Keep the still by default.
+   const ok=play??(!phone.matches&&!preference.matches&&!navigator.connection?.saveData)
    if(!visible||!ok||document.hidden){video.pause();return}
    if(!video.getAttribute('src'))video.src='/media/conversation-night/mic-room.mp4'
    video.play().catch(()=>{})
@@ -41,7 +43,8 @@ function ConversationNight() {
   observer.observe(panel.current)
   document.addEventListener('visibilitychange',sync)
   preference.addEventListener('change',sync)
-  return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',sync);preference.removeEventListener('change',sync);video.pause()}
+  phone.addEventListener('change',sync)
+  return ()=>{observer.disconnect();document.removeEventListener('visibilitychange',sync);preference.removeEventListener('change',sync);phone.removeEventListener('change',sync);video.pause()}
  },[play])
  return <section className="conversation-night" id="nutrition" ref={panel} aria-labelledby="conversation-night-title">
   <div className="chapter-backdrop" aria-hidden="true">
@@ -90,54 +93,79 @@ export default function App() {
    const stackCards=[...stack.querySelectorAll('.stack-card')]
    const stackLines=[...stack.querySelectorAll('.stack-heading span')]
    const stackVideos=stackCards.map(card=>card.querySelector('video'))
+   const phone=matchMedia('(max-width: 800px)')
    const scene=gsap.timeline({paused:true})
    stackLines.forEach((line,i)=>{
-    scene.fromTo(line,{xPercent:-72,yPercent:4,rotationY:21,z:-135,opacity:0,clipPath:'inset(0 100% 0 0)',transformPerspective:950},{xPercent:0,yPercent:0,rotationY:0,z:0,opacity:1,clipPath:'inset(0 -4% -12% 0)',duration:.23,ease:'power2.out'},i*.032)
+    scene.fromTo(line,{xPercent:-72,yPercent:4,rotationY:21,z:-135,opacity:0,clipPath:()=>phone.matches?'none':'inset(0 100% 0 0)',transformPerspective:950},{xPercent:0,yPercent:0,rotationY:0,z:0,opacity:1,clipPath:()=>phone.matches?'none':'inset(0 -4% -12% 0)',duration:.23,ease:'power2.out'},i*.032)
    })
    const entries=stackCards.map((_,i)=>.327+i*.114)
    const angles=[-8,7,-10,9,-3]
    stackCards.forEach((card,i)=>{
     const side=i%2?-1:1
-    scene.fromTo(card,{autoAlpha:0,xPercent:side*12,yPercent:90,z:-125,rotation:angles[i]*2,rotationY:side*-20,scale:.91,transformPerspective:1000},{autoAlpha:1,xPercent:0,yPercent:0,z:16,rotation:angles[i],rotationY:0,scale:1,duration:.115,ease:'power2.out'},entries[i])
+    scene.fromTo(card,{autoAlpha:0,xPercent:side*12,yPercent:()=>phone.matches?52:90,z:()=>phone.matches?-70:-125,rotation:angles[i]*2,rotationY:side*-20,scale:.91,transformPerspective:1000},{autoAlpha:1,xPercent:0,yPercent:0,z:16,rotation:angles[i],rotationY:0,scale:1,duration:.115,ease:'power2.out'},entries[i])
     for(let j=i+1;j<stackCards.length;j++){
      const depth=j-i
      scene.to(card,{xPercent:side*(7+depth*3.2),yPercent:-4-depth*2.4,z:-depth*22,rotation:angles[i]+side*depth*1.3,scale:1-depth*.038,duration:.105,ease:'power2.out'},entries[j]+.012)
     }
    })
    let stackFront=-1,lastStackTime=-1,stackCanPlay=false
+   let stackTarget=0,stackProgress=0,stackTicking=false
+   const startClip=(index)=>{
+    const video=stackVideos[index]
+    if(!video||!stackCanPlay||index!==stackFront)return
+    if(!video.getAttribute('src'))video.src=video.dataset.src
+    video.play().catch(()=>{})
+   }
+   let clipDelay
    const renderStack=(p)=>{
     const time=Math.min(scene.duration(),p)
     if(time!==lastStackTime){scene.time(time,false);lastStackTime=time}
-    const next=stackCanPlay?entries.findLastIndex(at=>p>=at+.038):-1
+    let next=-1
+    if(stackCanPlay){
+     for(let i=entries.length-1;i>=0;i--){
+      const threshold=entries[i]+(phone.matches?(i===stackFront ? .046 : .064):.038)
+      if(p>=threshold){next=i;break}
+     }
+    }
     if(next===stackFront)return
     stackFront=next
-    stackVideos.forEach((video,i)=>{
-     if(i!==next){video.pause();return}
-     if(!video.getAttribute('src'))video.src=video.dataset.src
-     video.play().catch(()=>{})
-    })
+    clipDelay?.kill()
+    stackVideos.forEach((video,i)=>{if(i!==next&&!video.paused)video.pause()})
+    if(next<0)return
+    // Let fast swipes pass over cards without starting several decoders.
+    if(phone.matches)clipDelay=gsap.delayedCall(.12,()=>startClip(next))
+    else startClip(next)
    }
-   const stackCursor={value:0}
-   const easeStack=gsap.quickTo(stackCursor,'value',{
-    duration:.38,ease:'power2.out',onUpdate:()=>renderStack(stackCursor.value),
-   })
-   let stackTarget=-1
+   const stopStack=()=>{
+    if(stackTicking){gsap.ticker.remove(tickStack);stackTicking=false}
+   }
+   function tickStack(_,delta){
+    const gap=stackTarget-stackProgress
+    if(Math.abs(gap)<.0007){stackProgress=stackTarget;stopStack()}
+    else stackProgress+=gap*(1-Math.exp(-Math.min(delta,48)/85))
+    renderStack(stackProgress)
+   }
    const syncStack=()=>{
     const {top,bottom}=stack.getBoundingClientRect()
     const h=stackStage.offsetHeight
     if(!h)return
-    const p=gsap.utils.clamp(0,1,(h*.26-top)/Math.max(h,stack.offsetHeight-h+h*.26))
-    stackCanPlay=top<h&&bottom>h*.15&&!navigator.connection?.saveData
-    if(innerWidth<=800&&top<h&&bottom>0){
-     if(p!==stackTarget){stackTarget=p;easeStack(p)}
-     else renderStack(stackCursor.value)
+    stackTarget=gsap.utils.clamp(0,1,(h*.26-top)/Math.max(h,stack.offsetHeight-h+h*.26))
+    stackCanPlay=!document.hidden&&top<h&&bottom>h*.15&&!navigator.connection?.saveData
+    if(phone.matches&&top<h&&bottom>0&&!document.hidden){
+     renderStack(stackProgress)
+     if(!stackTicking&&Math.abs(stackTarget-stackProgress)>.0007){
+      stackTicking=true
+      gsap.ticker.add(tickStack)
+     }
     }else{
-     easeStack.tween.pause()
-     stackCursor.value=p
-     stackTarget=-1
-     renderStack(p)
+     stopStack()
+     stackProgress=stackTarget
+     renderStack(stackProgress)
     }
    }
+   const resizeStack=()=>{scene.invalidate();lastStackTime=-1;syncStack()}
+   phone.addEventListener('change',resizeStack)
+   document.addEventListener('visibilitychange',syncStack)
    lenis.on('scroll',syncStack)
    ScrollTrigger.addEventListener('refresh',syncStack)
    syncStack()
@@ -151,29 +179,6 @@ export default function App() {
     gsap.fromTo(zone.querySelectorAll('.word'),{opacity:.12},{opacity:1,stagger:.08,ease:'none',scrollTrigger:{trigger:zone,start:'top 72%',end:'center 36%',scrub:.55}})
     gsap.from(zone.querySelector('.stamp'),{clipPath:'inset(0 48% 0 48%)',rotation:7,scrollTrigger:{trigger:zone,start:'top 66%',end:'center 40%',scrub:.5}})
    }
-   const rows=[...root.current.querySelectorAll('.conversation-chapter')].map((row,i)=>{
-    const frame=row.querySelector('.chapter-frame')
-    const copy=row.querySelector('.chapter-copy')
-    const direction=i%2?-1:1
-    const tl=gsap.timeline({paused:true,defaults:{ease:'power2.out'}})
-     .fromTo(frame,{xPercent:-4*direction,y:32,rotationY:13*direction,rotationZ:-2.4*direction,scale:.96,opacity:.68,transformPerspective:1100},{xPercent:0,y:0,rotationY:0,rotationZ:0,scale:1,opacity:1,transformPerspective:1100,duration:1},0)
-     .from(frame.querySelector('img'),{scale:1.12,yPercent:2,duration:1,ease:'power1.out'},0)
-     .fromTo(copy.querySelector('.chapter-title span'),{yPercent:67,rotationX:-18,transformPerspective:780,opacity:.55},{yPercent:0,rotationX:0,transformPerspective:780,opacity:1,duration:.76},.10)
-     .from(copy.querySelectorAll('small,p'),{y:14,opacity:.58,duration:.68,stagger:.09},.13)
-    return {row,tl}
-   })
-   const syncNight=()=>{
-    const h=sceneHeight()
-    rows.forEach(({row,tl})=>{
-     const top=row.getBoundingClientRect().top
-     const finish=h*(innerWidth<=690?.39:.34)
-     const progress=gsap.utils.clamp(0,1,(h*.96-top)/(h*.96-finish))
-     if(Math.abs(tl.progress()-progress)>.0001)tl.progress(progress,false)
-    })
-   }
-   lenis.on('scroll',syncNight)
-   ScrollTrigger.addEventListener('refresh',syncNight)
-   syncNight()
    const rules=root.current.querySelector('.house-rules')
    const ruleScenes=new Map([...rules.querySelectorAll('.rule-row')].map((row,index)=>{
     const badge=row.querySelector('.rule-badge')
@@ -246,7 +251,7 @@ export default function App() {
    lenis.on('scroll',syncFooter)
    ScrollTrigger.addEventListener('refresh',syncFooter)
    syncFooter()
-   return ()=>{lenis.off('scroll',syncFooter);ScrollTrigger.removeEventListener('refresh',syncFooter);gsap.ticker.remove(frame);ScrollTrigger.removeEventListener('refresh',syncNight);lenis.off('scroll',syncNight);lenis.off('scroll',syncStack);ScrollTrigger.removeEventListener('refresh',syncStack);stackVideos.forEach(video=>video.pause());lenis.destroy();rulesObserver.disconnect();irisObserver.disconnect();irisVideo.pause();lenis.off('scroll',syncIris);ScrollTrigger.removeEventListener('refresh',syncIris);irisStage.style.removeProperty('--iris-radius');irisStage.style.removeProperty('--iris-center');outro.style.removeProperty('--outro-unpainted')}
+   return ()=>{lenis.off('scroll',syncFooter);ScrollTrigger.removeEventListener('refresh',syncFooter);gsap.ticker.remove(frame);phone.removeEventListener('change',resizeStack);document.removeEventListener('visibilitychange',syncStack);stopStack();clipDelay?.kill();lenis.off('scroll',syncStack);ScrollTrigger.removeEventListener('refresh',syncStack);stackVideos.forEach(video=>video.pause());lenis.destroy();rulesObserver.disconnect();irisObserver.disconnect();irisVideo.pause();lenis.off('scroll',syncIris);ScrollTrigger.removeEventListener('refresh',syncIris);irisStage.style.removeProperty('--iris-radius');irisStage.style.removeProperty('--iris-center');outro.style.removeProperty('--outro-unpainted')}
   })
   mm.add('(min-width: 801px) and (prefers-reduced-motion: no-preference)',()=>{
    const track=root.current.querySelector('.flavor-track')
@@ -270,6 +275,47 @@ export default function App() {
     .to(title,{x:()=>-section.clientWidth*.48,opacity:0,ease:'power1.inOut',duration:.24},0)
     .to(track,{x:()=>-travel(),force3D:true,ease:'none',duration:1},0)
     .to(track,{y:()=>Math.min(0,(stage.clientHeight-track.offsetHeight)/2-track.offsetTop),ease:'power1.inOut',duration:.32},0)
+  })
+  mm.add('(min-width: 801px) and (prefers-reduced-motion: no-preference)',()=>{
+   const stableStage=root.current.querySelector('.talk-iris-stage')
+   const rows=[...root.current.querySelectorAll('.conversation-chapter')].map((row,i)=>{
+    const frame=row.querySelector('.chapter-frame')
+    const copy=row.querySelector('.chapter-copy')
+    const direction=i%2?-1:1
+    const tl=gsap.timeline({paused:true,defaults:{ease:'power2.out'}})
+     .fromTo(frame,{xPercent:-4*direction,y:32,rotationY:13*direction,rotationZ:-2.4*direction,scale:.96,opacity:.68,transformPerspective:1100},{xPercent:0,y:0,rotationY:0,rotationZ:0,scale:1,opacity:1,transformPerspective:1100,duration:1},0)
+     .from(frame.querySelector('img'),{scale:1.12,yPercent:2,duration:1,ease:'power1.out'},0)
+     .fromTo(copy.querySelector('.chapter-title span'),{yPercent:67,rotationX:-18,transformPerspective:780,opacity:.55},{yPercent:0,rotationX:0,transformPerspective:780,opacity:1,duration:.76},.10)
+     .from(copy.querySelectorAll('small,p'),{y:14,opacity:.58,duration:.68,stagger:.09},.13)
+    return {row,tl}
+   })
+   const syncNight=()=>{
+    const h=innerWidth<=800?stableStage.offsetHeight:innerHeight
+    rows.forEach(({row,tl})=>{
+     const top=row.getBoundingClientRect().top
+     const finish=h*(innerWidth<=690?.39:.34)
+     const progress=gsap.utils.clamp(0,1,(h*.96-top)/(h*.96-finish))
+     if(Math.abs(tl.progress()-progress)>.0001)tl.progress(progress,false)
+    })
+   }
+   window.addEventListener('scroll',syncNight,{passive:true})
+   ScrollTrigger.addEventListener('refresh',syncNight)
+   syncNight()
+   return ()=>{window.removeEventListener('scroll',syncNight);ScrollTrigger.removeEventListener('refresh',syncNight)}
+  })
+  mm.add('(max-width: 800px) and (prefers-reduced-motion: no-preference)',()=>{
+   gsap.utils.toArray('.conversation-chapter',root.current).forEach((row,i)=>{
+    const frame=row.querySelector('.chapter-frame')
+    const copy=row.querySelector('.chapter-copy')
+    const side=i%2?-1:1
+    gsap.timeline({defaults:{ease:'power2.out'},scrollTrigger:{
+     trigger:row,start:'top 96%',end:'top 43%',scrub:.28,
+    }})
+     .from(frame,{xPercent:side*-4,y:30,rotation:side*-2.6,scale:.96,force3D:true,duration:.82},0)
+     .from(frame.querySelector('img'),{scale:1.08,yPercent:2,force3D:true,duration:.86},0)
+     .from(copy.querySelector('.chapter-title span'),{yPercent:82,force3D:true,duration:.59},.19)
+     .from(copy.querySelectorAll('small,p'),{y:13,opacity:.62,duration:.49,stagger:.08},.24)
+   })
   })
   const refresh=()=>ScrollTrigger.refresh()
   document.fonts.ready.then(()=>{if(root.current)refresh()})
